@@ -1,0 +1,4 @@
+__pycache__/
+docs_word/
+*.docx/
+.vscode/
