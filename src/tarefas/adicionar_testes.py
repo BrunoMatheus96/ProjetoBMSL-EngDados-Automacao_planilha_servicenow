@@ -6,61 +6,133 @@ import pandas as pd
 from selenium.webdriver.common.keys import Keys
 
 from src.tarefas.checkbox import selecionar_checkbox
+from src.tarefas.botoes import clicar_botao_pronto
+from src.tarefas.executar_cenarios import executar_cenarios
+from src.tarefas.tratar_words import tratar_words
+from selenium.common.exceptions import TimeoutException
 
 
 class Cenarios_Testes:
-    def __init__(self, servicenow, aba):
+    def __init__(self, servicenow, aba, caminho, executar_no_servicenow=None):
         self.servicenow = servicenow
         self.planilha = servicenow.planilha
         self.aba = aba
         self.wait = WebDriverWait(self.servicenow.driver, 10)
         self.driver = self.servicenow.driver
+        self.executar_no_servicenow = executar_no_servicenow
+        self.caminho = caminho
 
     def obter_tcs_existentes(self):
 
+        print(f" 📢Verificando existência de cenários nas STS...")
+
         self.driver.switch_to.default_content()
-
-        # 🔥 espera STS (isso garante que SPA terminou render)
-        self.wait.until(
-            EC.presence_of_all_elements_located((By.CSS_SELECTOR, "div.task-number a"))
-        )
-
-        time.sleep(2)  # necessário no ServiceNow (render async)
-
-        elementos = self.driver.find_elements(By.XPATH, "//span[contains(.,'TC')]")
 
         ids_existentes = set()
 
-        for el in elementos:
-            texto = el.text.strip().upper()
+        n = 1
 
-            if not texto.startswith("TC"):
-                continue
+        while True:
 
-            try:
-                numero = int(texto.split("_")[0].replace("TC", "").strip())
-                ids_existentes.add(numero)
-            except:
-                pass
+            time.sleep(2)
+
+            elementos = self.driver.find_elements(By.XPATH, "//span[contains(.,'TC')]")
+
+            if not elementos:
+
+                print(f"    ⚠️Nenhum TC cadastrado até o momento na página {n}")
+
+            else:
+
+                for el in elementos:
+
+                    texto = el.text.strip().upper()
+
+                    if not texto.startswith("TC"):
+                        continue
+
+                    try:
+
+                        numero = int(texto.split("_")[0].replace("TC", "").strip())
+
+                        ids_existentes.add(numero)
+
+                    except Exception as e:
+
+                        print(f" ❌Erro em obter_tcs_existentes: {e}")
+
+            n = n + 1
+
+            # tenta avançar para a próxima página
+            if not self.proxima_pagina_servicenow():
+                break
+
+        # terminou todas as páginas
+        self.primeira_pagina_servicenow()
 
         return ids_existentes
 
-    def sprint_vazio(self):
+    def proxima_pagina_servicenow(self):
+        paginacao = self.driver.find_elements(
+            By.XPATH, "//li[contains(@class,'pagination-next')]"
+        )
+
+        if not paginacao:
+            return False
+
+        paginacao = paginacao[-1]
+
+        classe = paginacao.get_attribute("class")
+
+        if "disable" in classe:
+            return False
+
+        try:
+            print("\n   📢Indo para próxima página...")
+
+            # self.driver.execute_script("arguments[0].click();", paginacao)
+            paginacao.click()
+
+            time.sleep(3)
+
+            return True
+
+        except Exception as e:
+            print(f" ❌Não clicou: {e}")
+
+    def primeira_pagina_servicenow(self):
 
         self.driver.switch_to.default_content()
 
         try:
-            self.wait.until(
-                EC.presence_of_element_located((By.CSS_SELECTOR, "div.task-number"))
+            paginacao = self.driver.find_elements(
+                By.XPATH, "//li[contains(@class,'pagination-first')]"
             )
-            return False
 
-        except:
-            # se não tem STS, checa mensagem explícita
-            vazio = self.driver.find_elements(
-                By.XPATH, "//h1[contains(., 'Não há nenhum sprint atual')]"
+            # 🔥 proteção contra lista vazia
+            if not paginacao:
+                return False
+
+            botao = paginacao[-1]
+
+            self.driver.execute_script(
+                "arguments[0].scrollIntoView({block:'center'});", botao
             )
-            return len(vazio) > 0
+
+            time.sleep(1)
+
+            try:
+                botao.click()
+            except Exception:
+                self.driver.execute_script("arguments[0].click();", botao)
+
+            time.sleep(3)
+
+            return True
+
+        except Exception as e:
+            print(f" ❌Erro ao voltar para primeira página: {e}")
+            return False
 
     # ================================
     # IFRAME
@@ -83,7 +155,7 @@ class Cenarios_Testes:
 
             self.driver.switch_to.default_content()
 
-        raise Exception("iframe não encontrado")
+        raise Exception(" iframe não encontrado")
 
     # ================================
     # ADICIONAR STEP
@@ -93,10 +165,14 @@ class Cenarios_Testes:
 
         add_step = self.wait.until(
             EC.element_to_be_clickable(
-                (By.CSS_SELECTOR, "div.add_step a[aria-label='Add step']")
+                (
+                    By.XPATH,
+                    "//a[contains(@class,'add_step_label ng-binding') and contains (., 'Adicionar Etapa')]",
+                )
             )
         )
 
+        time.sleep(1)
         add_step.click()
 
     # ================================
@@ -147,12 +223,8 @@ class Cenarios_Testes:
             texto,
         )
 
-        # 🔥 ESPERA CRÍTICA (resolve seu bug)
         self.wait.until(lambda d: campo.get_attribute("value") == texto)
 
-        # print(f"     ➡️ {texto}")
-
-        # 🔥 agora sim pode dar ENTER
         campo.send_keys(Keys.ENTER)
 
         self.wait.until(
@@ -193,7 +265,7 @@ class Cenarios_Testes:
 
     def fechar_modal(self):
 
-        # 🔥 sair do iframe (OBRIGATÓRIO)
+        # Sai do iframe (OBRIGATÓRIO)
         self.driver.switch_to.default_content()
 
         botao = self.wait.until(
@@ -203,6 +275,54 @@ class Cenarios_Testes:
         )
 
         self.driver.execute_script("arguments[0].click();", botao)
+
+    def fechar_todos_modais(self):
+
+        print("  📢Verificando se há modais abertos...")
+
+        self.driver.switch_to.default_content()
+        while True:
+
+            botoes = self.driver.find_elements(
+                By.XPATH, "//button[.//span[contains(text(),'Fechar o Formulário')]]"
+            )
+            # nenhum modal restante
+            if not botoes:
+
+                print("   ✅Todos os modais fechados com sucesso")
+                break
+
+            try:
+
+                for botao in botoes:
+
+                    if botao.is_displayed():
+
+                        self.driver.execute_script("arguments[0].click();", botao)
+
+                        time.sleep(1)
+
+            except Exception as e:
+
+                print(f"   ❌Erro ao fechar modal: {e}")
+
+                break
+
+    def sprint_vazio(self):
+
+        try:
+
+            WebDriverWait(self.driver, 5).until(
+                EC.visibility_of_element_located(
+                    (By.XPATH, "//h1[contains(., 'Não há nenhum sprint atual')]")
+                )
+            )
+
+            return True
+
+        except TimeoutException:
+
+            return False
 
     # ================================
     # FLUXO PRINCIPAL
@@ -225,78 +345,128 @@ class Cenarios_Testes:
         criar = self.wait.until(EC.element_to_be_clickable((By.ID, "create_steps")))
         criar.click()
 
-        self.wait.until(EC.staleness_of(criar))
+        # self.wait.until(EC.staleness_of(criar))
 
+        time.sleep(1.5)
         self.clicar_adicionar_etapa()
-
-        # 🔥 cria passos
+        time.sleep(0.5)
         self.adicionar_steps_por_id(df_cenario)
-
-        # 🔥 AGORA marca os checkboxes
         selecionar_checkbox(self.driver)
+        time.sleep(0.5)
 
-        time.sleep(1)
+        if self.executar_no_servicenow != "Adicionar cenários":
+            clicar_botao_pronto(self.driver)
 
-        print("   ✅Cenario criado")
+        time.sleep(0.5)
 
         self.fechar_modal()
-
         self.driver.switch_to.default_content()
+
+        print("     ✅Cenário criado com sucesso\n")
+
+        return titulo, botao
 
     # ================================
     # MAIN
     # ================================
     def criar_cenarios(self):
-        # Valida sprint vazio
+
+        cenarios_criados_por_sts = set()
+
         if self.sprint_vazio():
-            print("⚠️Nenhuma sprint ativa encontrada. Abortando fluxo.")
+            print(" ⚠️Nenhuma sprint ativa encontrada. Abortando fluxo")
             return
 
         cenarios = self.planilha.df_cenarios
         historias = self.planilha.df_descricao
 
-        sts_elements = self.wait.until(
-            EC.presence_of_all_elements_located((By.CSS_SELECTOR, "div.task-number a"))
-        )
-
-        botoes = self.wait.until(
-            EC.presence_of_all_elements_located(
-                (By.XPATH, "//a[contains(., 'Adicionar')]")
-            )
-        )
-
-        print("\n⚫Cenários de testes")
-
-        # 🔥 pega TCs já existentes
         tcs_existentes = self.obter_tcs_existentes()
 
-        for i, elemento in enumerate(sts_elements):
+        while True:
 
-            sts = elemento.text.strip().upper()
-            df_sts = historias[historias["Card no ServiceNow"] == sts]
+            sts_elements = self.wait.until(
+                EC.presence_of_all_elements_located(
+                    (By.CSS_SELECTOR, "div.task-number a")
+                )
+            )
 
-            if df_sts.empty:
-                continue
+            sts_numeros = [el.text.strip().upper() for el in sts_elements]
 
-            print(f"\n ➡️{sts}")
+            for sts in sts_numeros:
 
-            botao = botoes[i]
+                df_sts = historias[historias["Card no ServiceNow"] == sts]
 
-            for _, row in df_sts.iterrows():
-
-                id_caso = int(row["ID"])
-                funcionalidade = row["Funcionalidade"]
-                caso_tese = row["Caso de teste"]
-
-                titulo = f"TC {id_caso}_{funcionalidade}_{caso_tese}"
-
-                # 🔥 valida só pelo ID
-                if id_caso in tcs_existentes:
-                    print(f"   📢TC {id_caso} já consta no ServiceNow")
+                if df_sts.empty:
                     continue
 
-                print(f"   ⏳Criando cenário: {titulo}")
+                try:
 
-                df_cenario = cenarios[cenarios["ID"].astype(int) == id_caso].copy()
+                    linha = self.wait.until(
+                        EC.presence_of_element_located(
+                            (By.XPATH, f"//a[normalize-space()='{sts}']")
+                        )
+                    )
 
-                self.processar_cenario(botao, titulo, df_cenario)
+                    botao = linha.find_element(
+                        By.XPATH,
+                        "./ancestor::div[contains(@class,'task-number')]"
+                        "/following::a[contains(.,'Adicionar')][1]",
+                    )
+
+                except Exception as e:
+
+                    print(f" ❌Erro ao localizar {sts}: {e}")
+                    continue
+
+                self.driver.execute_script(
+                    "arguments[0].scrollIntoView({block:'center'});", botao
+                )
+
+                time.sleep(1)
+
+                cenarios_criados_por_sts.add(sts)
+
+                print(f"\n    ➡️{sts}")
+
+                for _, row in df_sts.iterrows():
+
+                    id_caso = int(row["ID"])
+
+                    if id_caso in tcs_existentes:
+
+                        print(f"     ℹ️TC{id_caso} já consta no ServiceNow\n")
+
+                        continue
+
+                    funcionalidade = row["Funcionalidade"]
+                    caso_teste = row["Caso de teste"]
+
+                    titulo = f"TC{id_caso}_{funcionalidade}_{caso_teste}"
+
+                    print(f"     📢Criando cenário: {titulo}")
+
+                    df_cenario = cenarios[cenarios["ID"].astype(int) == id_caso].copy()
+
+                    self.processar_cenario(botao, titulo, df_cenario)
+
+                    tcs_existentes.add(id_caso)
+
+            # terminou a página atual
+            if not self.proxima_pagina_servicenow():
+                break
+
+        if self.executar_no_servicenow == "Executar":
+
+            print(" 📢Executando os cenários...")
+
+            self.fechar_todos_modais()
+
+            resultados = tratar_words(self.caminho)
+
+            for sts in cenarios_criados_por_sts:
+
+                df_sts = historias[historias["Card no ServiceNow"] == sts]
+
+                tcs = df_sts["ID"].astype(int).tolist()
+
+                executar_cenarios(self.driver, sts, tcs, resultados)

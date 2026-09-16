@@ -1,7 +1,8 @@
-import os
 import tkinter as tk
 from tkinter import filedialog
 import pandas as pd
+from pathlib import Path
+
 
 
 class Planilha:
@@ -12,39 +13,64 @@ class Planilha:
             print("Erro em tarefas/tratar_planilha/__init__:", e)
 
     def selecionar_planilha(self):
-        print("⚫Excel")
-        print(" 📥Por favor. selecione o arquivo excel...")
+        print(" 📥Por favor, selecione o arquivo excel...")
 
         root = None
 
         try:
+
             root = tk.Tk()
+
             root.withdraw()
 
+            root.attributes("-topmost", True)
+
+            root.update()
+
             self.file_path = filedialog.askopenfilename(
+                parent=root,
                 title="Selecione um arquivo",
                 filetypes=[("Arquivos Excel", "*.xlsx *.xls")],
             )
 
-            # 🔥 usuário cancelou
+            # =========================
+            # CANCELADO PELO USUÁRIO
+            # =========================
+
             if not self.file_path:
-                print(" ➡️Nenhum arquivo selecionado.")
-                return None
 
-            # 🔥 valida extensão
+                print(" 📢Arquivo Excel não selecionado")
+
+                return False
+
+            # =========================
+            # VALIDA EXTENSÃO
+            # =========================
+
             if not self.file_path.lower().endswith((".xlsx", ".xls")):
-                print("❌O arquivo precisa ser do tipo .xlsx ou .xls.")
-                return None
 
-            print(f" ➡️Arquivo Excel selecionado: {self.file_path}")
+                print("\n ❌O arquivo precisa ser .xlsx ou .xls")
+                print(" 📢Fluxo encerrado")
 
-            return self.file_path
+                return False
+
+            nome_arquivo = Path(self.file_path).name
+
+            print(f" ℹ️Arquivo Excel selecionado: {nome_arquivo}")
+
+            return True
+
         except Exception as e:
-            print("Erro em tarefas/tratar_planilha/selecionar_planilha:", e)
-            return None
+
+            print(
+                "Erro em tarefas/tratar_planilha/selecionar_planilha:",
+                e
+            )
+
+            return False
 
         finally:
-            # Garante fechamento do Tkinter
+
             if root:
                 root.destroy()
 
@@ -92,7 +118,7 @@ class Planilha:
                 )
             ]
 
-            print(" ✅Cenários tratados")
+            print(" ✅Cenários tratados com sucesso")
 
             return df, df_cenarios
 
@@ -101,7 +127,6 @@ class Planilha:
 
     def tratar_titulo(self, planilha):
         try:
-            # print(" ⏳Tratando títulos de testes...")
             if not self.file_path:
                 raise Exception("Arquivo não selecionado")
 
@@ -124,7 +149,7 @@ class Planilha:
                 lambda col: col.apply(lambda x: x.strip() if isinstance(x, str) else x)
             )
 
-            print(" ✅Títulos tratados")
+            print(" ✅Títulos tratados com sucesso")
 
             return df, df_descricao
         except Exception as e:

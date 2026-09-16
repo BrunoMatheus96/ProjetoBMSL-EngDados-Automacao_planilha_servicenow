@@ -1,27 +1,55 @@
 import os
-from docx import Document
-from docx.shared import Inches, Pt
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+import re
+from tempfile import NamedTemporaryFile
+
 import pandas as pd
-from docx.shared import Cm
+
+from docx import Document
+from docx.shared import Inches, Pt, Cm
+from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.enum.table import WD_TABLE_ALIGNMENT
 
 
 class Word:
-    def __init__(self, url, aba, projeto):
-        self.url = url
+    def __init__(self, aba, projeto):
+
         self.nome_aba = aba
         self.projeto = projeto
+
         self.planilha = None
         self.caminho = None
         self.dados = None
 
+    # -----------------------------------
+    # sanitiza nome de arquivo windows
+    # -----------------------------------
+    def limpar_nome(self, texto):
+
+        texto = str(texto)
+
+        # remove nbsp invisível
+        texto = texto.replace("\xa0", " ")
+
+        # remove caracteres inválidos windows
+        texto = re.sub(r'[<>:"/\\|?*]', "_", texto)
+
+        # remove controles invisíveis
+        texto = "".join(c for c in texto if ord(c) >= 32)
+
+        # remove espaços duplicados
+        texto = " ".join(texto.split())
+
+        texto = texto.strip()
+
+        return texto
+
     def fluxo_planilha_words(self):
+
         try:
-            print("\n⚫Documentos Word")
-            print(" ⏳Criando documentos word...")
+            print(" 📢Criando documentos word...")
 
             p = self.planilha
+
             if not p:
                 raise Exception("Planilha não carregada.")
 
@@ -32,115 +60,181 @@ class Word:
 
             for _, row in df_descricao.iterrows():
 
-                id_caso = int(row["ID"])
-                funcionalidade = row["Funcionalidade"]
-                caso_teste = row["Caso de teste"]
-                card = row["Card no ServiceNow"]
+                temp_file = None
 
-                nome_arquivo = f"Documento de teste - TC{id_caso}_{funcionalidade}_{caso_teste}.docx"
-                caminho = os.path.join(self.caminho, nome_arquivo)
+                try:
 
-                if os.path.exists(caminho):
-                    print(f" 📢{nome_arquivo} já foi criado")
-                    continue
+                    id_caso = int(row["ID"])
 
-                doc = Document()
+                    funcionalidade = self.limpar_nome(row["Funcionalidade"])
 
-                # =========================
-                # HEADER
-                # =========================
-                section = doc.sections[0]
-                header = section.header
-                header_para = header.paragraphs[0]
+                    caso_teste = self.limpar_nome(row["Caso de teste"])
 
-                run1 = header_para.add_run()
-                run1.add_picture("src/uteis/imagens/minsait.png", width=Inches(2.20))
+                    card = row["Card no ServiceNow"]
 
-                header_para.add_run(" " * 30)
+                    nome_arquivo = (
+                        f"Documento de teste - "
+                        f"TC{id_caso}_"
+                        f"{funcionalidade}_"
+                        f"{caso_teste}.docx"
+                    )
 
-                run2 = header_para.add_run()
-                run2.add_picture("src/uteis/imagens/petrobras.png", width=Inches(2.10))
+                    # evita nomes gigantes no windows
+                    if len(nome_arquivo) > 180:
+                        nome_arquivo = nome_arquivo[:180] + ".docx"
 
-                title = header.add_paragraph()
-                t = title.add_run("\nDocumento de Evidência")
-                t.bold = True
-                t.font.size = Pt(20)
-                title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    caminho = os.path.join(self.caminho, nome_arquivo)
 
-                line_para = header.add_paragraph()
-                run = line_para.add_run("_" * 100)
-                run.bold = True
-                line_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    if os.path.exists(caminho):
+                        print(f" 📢{nome_arquivo} já foi criado")
+                        continue
 
-                # =========================
-                # TABELA
-                # =========================
-                table = doc.add_table(rows=0, cols=2)
-                table.style = "Table Grid"
-                table.autofit = False
-                table.alignment = WD_TABLE_ALIGNMENT.CENTER
-                table.width = Cm(20)
+                    doc = Document()
 
-                # colunas
-                table.columns[0].width = Cm(4)
-                table.columns[1].width = Cm(10)
+                    # =========================
+                    # HEADER
+                    # =========================
 
-                # dados obrigatórios da linha
-                base_info = {
-                    "História": card,
-                    "Caso de teste": f"CARD {card} - TC {id_caso}_{funcionalidade}_{caso_teste}",
-                }
+                    section = doc.sections[0]
+                    header = section.header
 
-                # adiciona na tabela
-                for chave, valor in base_info.items():
-                    row_cells = table.add_row().cells
-                    row_cells[0].text = str(chave)
-                    row_cells[1].text = str(valor)
+                    header_para = header.paragraphs[0]
 
-                # extras opcionais
-                if self.dados:
-                    for chave, valor in self.dados.items():
+                    run1 = header_para.add_run()
+                    run1.add_picture(
+                        "src/uteis/imagens/minsait.png", width=Inches(2.20)
+                    )
+
+                    header_para.add_run(" " * 30)
+
+                    run2 = header_para.add_run()
+
+                    run2.add_picture(
+                        "src/uteis/imagens/petrobras.png", width=Inches(2.10)
+                    )
+
+                    title = header.add_paragraph()
+
+                    t = title.add_run("\nDocumento de Evidência")
+
+                    t.bold = True
+                    t.font.size = Pt(20)
+
+                    title.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+                    line_para = header.add_paragraph()
+
+                    run = line_para.add_run("_" * 100)
+
+                    run.bold = True
+
+                    line_para.alignment = WD_ALIGN_PARAGRAPH.CENTER
+
+                    # =========================
+                    # TABELA
+                    # =========================
+
+                    table = doc.add_table(rows=0, cols=2)
+
+                    table.style = "Table Grid"
+                    table.autofit = False
+                    table.alignment = WD_TABLE_ALIGNMENT.CENTER
+
+                    table.width = Cm(20)
+
+                    table.columns[0].width = Cm(4)
+                    table.columns[1].width = Cm(10)
+
+                    base_info = {
+                        "História": card,
+                        "Caso de teste": f"CARD {card} - "
+                        f"TC{id_caso}_"
+                        f"{funcionalidade}_"
+                        f"{caso_teste}",
+                    }
+
+                    for chave, valor in base_info.items():
+
                         row_cells = table.add_row().cells
+
                         row_cells[0].text = str(chave)
                         row_cells[1].text = str(valor)
 
-                # =========================
-                # QUEBRA DE PÁGINA
-                # =========================
-                doc.add_page_break()
+                    if self.dados:
 
-                # =========================
-                # STEPS
-                # =========================
-                doc.add_heading("Steps do Teste", level=1)
+                        for chave, valor in self.dados.items():
 
-                df_steps = df_cenarios[df_cenarios["ID"] == id_caso]
+                            row_cells = table.add_row().cells
 
-                contador = 1
+                            row_cells[0].text = str(chave)
+                            row_cells[1].text = str(valor)
 
-                for _, step in df_steps.iterrows():
+                    # =========================
+                    # STEPS
+                    # =========================
 
-                    passo = str(step["Passo"]) if pd.notna(step["Passo"]) else ""
-                    resultado = (
-                        str(step["Resultado esperado"])
-                        if pd.notna(step["Resultado esperado"])
-                        else ""
-                    )
+                    doc.add_page_break()
 
-                    if passo:
-                        p = doc.add_paragraph()
-                        p.add_run(f"Passo {contador}:\n").bold = True
-                        p.add_run(passo)
+                    doc.add_heading("Steps do Teste", level=1)
 
-                    if resultado:
-                        p = doc.add_paragraph()
-                        p.add_run("Resultado esperado:\n").bold = True
-                        p.add_run(resultado)
+                    df_steps = df_cenarios[df_cenarios["ID"] == id_caso]
 
-                    contador += 1
+                    contador = 1
 
-                doc.save(caminho)
-                print(f" ✅Documento criado: {nome_arquivo}")
+                    for _, step in df_steps.iterrows():
+
+                        passo = str(step["Passo"]) if pd.notna(step["Passo"]) else ""
+
+                        resultado = (
+                            str(step["Resultado esperado"])
+                            if pd.notna(step["Resultado esperado"])
+                            else ""
+                        )
+
+                        if passo:
+                            p = doc.add_paragraph()
+                            p.add_run(f"Passo {contador}:\n").bold = True
+
+                            p.add_run(passo)
+
+                        if resultado:
+                            p = doc.add_paragraph()
+
+                            p.add_run("Resultado esperado:\n").bold = True
+
+                            p.add_run(resultado)
+
+                        contador += 1
+
+                    # =========================
+                    # SALVAMENTO ROBUSTO
+                    # =========================
+
+                    with NamedTemporaryFile(
+                        delete=False, suffix=".docx", dir=self.caminho
+                    ) as tmp:
+
+                        temp_file = tmp.name
+
+                    doc.save(temp_file)
+
+                    if os.path.getsize(temp_file) == 0:
+                        raise Exception(f"Arquivo 0KB: {nome_arquivo}")
+
+                    # swap atômico
+                    os.replace(temp_file, caminho)
+
+                    print(f" ✅{nome_arquivo} criado com sucesso")
+
+                except Exception as e:
+
+                    print(f"❌Erro no TC{id_caso}:", e)
+
+                    if temp_file and os.path.exists(temp_file):
+                        os.remove(temp_file)
+
+                    raise
 
         except Exception as e:
             print("Erro no fluxo_planilha_words:", e)
+            raise

@@ -56,13 +56,12 @@ class ServiceNow:
             return estrutura
 
         except Exception as e:
-            print("Erro em preparar_cenarios no adicionar_testes.py:", e)
+            print(" ❌Erro em preparar_cenarios no adicionar_testes.py:", e)
             return []
 
     def abrir_servicenow(self):
         try:
-            print("\n⚫Browser")
-            print(" ⏳Acessando ServiceNow...")
+            print(" 📢Acessando ServiceNow...")
 
             if self.driver is None:
                 self.driver = acessar_edge()
@@ -80,7 +79,7 @@ class ServiceNow:
             wait = WebDriverWait(self.driver, 10)
 
             try:
-                print(" ⏳Verificando seleção de conta...")
+                print(" 📢Verificando se a conta Petrobras está logada...")
                 # 👉 tenta encontrar o tile do email Petrobras
                 email_tile = wait.until(
                     EC.presence_of_element_located(
@@ -91,29 +90,30 @@ class ServiceNow:
                     )
                 )
 
-                print(" ✅Conta Petrobras encontrada, clicando...")
+                print("   📢Logando na conta")
                 email_tile.click()
+                print("   ✅Conta Petrobras logada com sucesso")
 
-                time.sleep(2)
+                time.sleep(1)
 
             except:
-                print(" ℹ️Conta Petrobras já logada")
+                print("   ℹ️Conta Petrobras já está logada")
 
-            print(" ⏳Carregando ServiceNow...")
+            print(" 📢Carregando ServiceNow...")
             self.driver.get(
                 "https://petrobras.service-now.com/sn_safe_$safe_board.do#/teamSprintTracking"
             )
 
-            time.sleep(2)
+            time.sleep(0.5)
 
         except Exception as e:
-            print("Erro em abrir_servicenow:", e)
+            print(" ❌Erro em abrir_servicenow:", e)
 
     def verificar_projeto(self):
         wait = WebDriverWait(self.driver, 20)
 
         try:
-            print(" ⏳Verificando projeto...")
+            print(" 📢Verificando projeto...")
 
             # 1. PEGAR PROJETO ATUAL
             projeto_elemento = wait.until(
@@ -122,12 +122,12 @@ class ServiceNow:
 
             projeto_atual = projeto_elemento.text.strip()
 
-            print(f" ➡️Projeto atual: {projeto_atual}")
+            print(f"   ℹ️Projeto atual: {projeto_atual}")
 
             # 2. SE FOR DIFERENTE → TROCAR
             if self.projeto_servicenow.casefold() not in projeto_atual.casefold():
 
-                print(" ⏳Trocando projeto atual...")
+                print("   📢Trocando projeto atual...")
 
                 # abre dropdown
                 seta = wait.until(
@@ -157,21 +157,19 @@ class ServiceNow:
                     By.ID, "s2id_sub-context-filter"
                 ).text.strip()
 
-                print(f" ✅Projeto alterado para: {novo_projeto}")
+                print(f"   ℹ️Projeto alterado para: {novo_projeto}")
 
             else:
-                print(" ✅Projeto já está correto")
+                print("   ℹ️Projeto já está correto")
 
         except Exception as e:
-            print("Erro em verificar_projeto no adicionar_testes.py:", e)
+            print(" ❌Erro em verificar_projeto no adicionar_testes.py:", e)
 
     def encontrar_historias(self):
         driver = self.driver
         wait = WebDriverWait(driver, 15)
 
         try:
-            # print(" ⏳Carregando...")
-
             # ESPERA REAL
             wait.until(
                 lambda d: d.execute_script("return document.readyState") == "complete"
@@ -182,14 +180,11 @@ class ServiceNow:
                 return document.querySelectorAll('div.task-number').length > 0
             """))
 
-            # print(" ✅Sprint carregada")
-            time.sleep(5)
+            time.sleep(2)
 
             # PEGAR STS
 
             elementos = driver.find_elements(By.CSS_SELECTOR, "div.task-number a")
-
-            # print(" ➡️Total de histórias no ServiceNow:", len(elementos))
 
             # SALVAR EM LISTA
             lista_sts = []
@@ -197,15 +192,14 @@ class ServiceNow:
             for e in elementos:
                 lista_sts.append(e.text)
 
-            # print(" ➡️Lista de STS:", lista_sts)
-
             return lista_sts
 
         except Exception as e:
-            print("Erro em encontrar_historias no adicionar_testes.py:", repr(e))
+            print(" ❌Erro em encontrar_historias no adicionar_testes.py:", repr(e))
+            return []
 
     def encerrar_edge(self):
         try:
             self.driver.quit()
         except Exception as e:
-            print("Erro ao encerrar o Edge:", e)
+            print(" ❌Erro ao encerrar o Edge:", e)
